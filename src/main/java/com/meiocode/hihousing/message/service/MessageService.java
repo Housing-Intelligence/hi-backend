@@ -8,14 +8,20 @@ import java.util.List;
 
 public interface MessageService {
 
-        MessageResponse create(
-                        Long conversationId,
-                        CreateMessageRequest request);
+    MessageResponse create(
+            Long conversationId,
+            Long userId,
+            CreateMessageRequest request
+    );
 
-        List<MessageResponse> findByConversationId(
-                        Long conversationId);
+    List<MessageResponse> findByConversationId(
+            Long conversationId,
+            Long userId
+    );
 
-        MessageResponse saveAssistantMessage(
-                        Long conversationId,
-                        String content);
+    MessageResponse saveAssistantMessage(
+            Long conversationId,
+            Long userId,
+            String content
+    );
 }

@@ -32,9 +32,11 @@ public class MessageServiceImpl implements MessageService {
     @Transactional
     public MessageResponse create(
             Long conversationId,
+            Long userId,
             CreateMessageRequest request) {
 
-        Conversation conversation = getConversation(conversationId);
+        Conversation conversation =
+                getConversation(conversationId, userId);
 
         Message message = new Message(
                 conversation,
@@ -51,9 +53,10 @@ public class MessageServiceImpl implements MessageService {
     @Override
     @Transactional(readOnly = true)
     public List<MessageResponse> findByConversationId(
-            Long conversationId) {
+            Long conversationId,
+            Long userId) {
 
-        getConversation(conversationId);
+        getConversation(conversationId, userId);
 
         return messageRepository
                 .findByConversationIdOrderByCreatedAtAscIdAsc(conversationId)
@@ -66,9 +69,11 @@ public class MessageServiceImpl implements MessageService {
     @Transactional
     public MessageResponse saveAssistantMessage(
             Long conversationId,
+            Long userId,
             String content) {
 
-        Conversation conversation = getConversation(conversationId);
+        Conversation conversation =
+                getConversation(conversationId, userId);
 
         Message message = new Message(
                 conversation,
@@ -82,8 +87,9 @@ public class MessageServiceImpl implements MessageService {
         return toResponse(savedMessage);
     }
 
-    private Conversation getConversation(Long id) {
-        return conversationRepository.findById(id)
+    private Conversation getConversation(Long id, Long userId) {
+
+        return conversationRepository.findByIdAndUserId(id, userId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
                         "Conversation not found: " + id));

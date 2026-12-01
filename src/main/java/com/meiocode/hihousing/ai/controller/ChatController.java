@@ -5,6 +5,8 @@ import com.meiocode.hihousing.ai.dto.ChatRequest;
 import com.meiocode.hihousing.ai.dto.ChatResponse;
 import com.meiocode.hihousing.ai.service.ChatService;
 import com.meiocode.hihousing.common.api.ApiResponse;
+import com.meiocode.hihousing.user.security.AppUserPrincipal;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 
 import jakarta.validation.Valid;
 
@@ -24,15 +26,15 @@ public class ChatController {
     @PostMapping("/{conversationId}/chat")
     public ResponseEntity<ApiResponse<ChatResponse>> chat(
             @PathVariable Long conversationId,
+            @AuthenticationPrincipal AppUserPrincipal principal,
             @Valid @RequestBody ChatRequest request) {
 
         ChatResponse response = chatService.chat(
                 conversationId,
-                request
-        );
+                principal.getUserId(),
+                request);
 
         return ResponseEntity.ok(
-                ApiResponse.success("Chat completed", response)
-        );
+                ApiResponse.success("Chat completed", response));
     }
 }

@@ -52,10 +52,14 @@ public class ChatServiceImpl implements ChatService {
     }
 
     @Override
-    public ChatResponse chat(Long conversationId, ChatRequest request) {
+    public ChatResponse chat(
+            Long conversationId,
+            Long userId,
+            ChatRequest request) {
 
-        // 1. Verify that the conversation exists
-        if (!conversationRepository.existsById(conversationId)) {
+        // 1. Verify conversation ownership BEFORE accessing memory or AI
+        if (!conversationRepository
+                .existsByIdAndUserId(conversationId, userId)) {
             throw new ResponseStatusException(
                     HttpStatus.NOT_FOUND,
                     "Conversation not found: " + conversationId
@@ -64,7 +68,7 @@ public class ChatServiceImpl implements ChatService {
 
         String memoryId = conversationId.toString();
 
-        // 2. Get the conversation memory
+        // 2. Get conversation memory
         ChatMemory memory = chatMemoryProvider.get(memoryId);
 
         // 3. Restore history from PostgreSQL if Redis is empty
@@ -72,9 +76,10 @@ public class ChatServiceImpl implements ChatService {
             restoreMemoryFromDatabase(conversationId, memory);
         }
 
-        // 4. Save the current USER message to PostgreSQL
+        // 4. Save USER message to PostgreSQL
         MessageResponse userMessage = messageService.create(
                 conversationId,
+                userId,
                 new CreateMessageRequest(request.content())
         );
 
@@ -88,12 +93,13 @@ public class ChatServiceImpl implements ChatService {
             throw exception;
         }
 
-        // 6. Save the ASSISTANT message to PostgreSQL
+        // 6. Save ASSISTANT message to PostgreSQL
         MessageResponse assistantMessage;
 
         try {
             assistantMessage = messageService.saveAssistantMessage(
                     conversationId,
+                    userId,
                     answer
             );
         } catch (RuntimeException exception) {
@@ -101,7 +107,7 @@ public class ChatServiceImpl implements ChatService {
             throw exception;
         }
 
-        // 7. Return the chat response
+        // 7. Return response
         return new ChatResponse(
                 conversationId,
                 userMessage,
@@ -113,7 +119,6 @@ public class ChatServiceImpl implements ChatService {
             Long conversationId,
             ChatMemory memory) {
 
-        // Query the latest 9 messages in descending order
         List<Message> history = new ArrayList<>(
                 messageRepository
                         .findTop9ByConversationIdOrderByCreatedAtDescIdDesc(
@@ -121,10 +126,8 @@ public class ChatServiceImpl implements ChatService {
                         )
         );
 
-        // Restore chronological order
         Collections.reverse(history);
 
-        // Convert database messages into LangChain4j messages
         for (Message message : history) {
 
             ChatMessage chatMessage = switch (message.getRole()) {

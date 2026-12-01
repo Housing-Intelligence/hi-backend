@@ -8,16 +8,20 @@ import java.util.List;
 
 public interface ConversationService {
 
-    ConversationResponse create(CreateConversationRequest request);
+    ConversationResponse create(
+            Long userId,
+            CreateConversationRequest request
+    );
 
-    List<ConversationResponse> findAll();
+    List<ConversationResponse> findAll(Long userId);
 
-    ConversationResponse findById(Long id);
+    ConversationResponse findById(Long id, Long userId);
 
     ConversationResponse update(
             Long id,
+            Long userId,
             UpdateConversationRequest request
     );
 
-    void delete(Long id);
+    void delete(Long id, Long userId);
 }

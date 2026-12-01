@@ -1,7 +1,5 @@
 package com.meiocode.hihousing.user.service;
 
-import java.util.List;
-
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -14,7 +12,6 @@ import com.meiocode.hihousing.user.dto.UserResponse;
 import com.meiocode.hihousing.user.entity.User;
 import com.meiocode.hihousing.user.repository.UserRepository;
 
-
 @Service
 public class UserService {
 
@@ -23,8 +20,7 @@ public class UserService {
 
     public UserService(
             UserRepository userRepository,
-            PasswordEncoder passwordEncoder
-    ) {
+            PasswordEncoder passwordEncoder) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
     }
@@ -38,18 +34,15 @@ public class UserService {
         if (userRepository.existsByEmailIgnoreCase(email)) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
-                    "Email already exists"
-            );
+                    "Email already exists");
         }
 
-        String passwordHash =
-                passwordEncoder.encode(request.password());
+        String passwordHash = passwordEncoder.encode(request.password());
 
         User user = new User(
                 email,
                 request.username().trim(),
-                passwordHash
-        );
+                passwordHash);
 
         // .save() will persist the user and return the saved entity
         User savedUser = userRepository.save(user);
@@ -57,63 +50,49 @@ public class UserService {
         return toResponse(savedUser);
     }
 
-    // Get user by ID
+    // Get current user
     @Transactional(readOnly = true)
-    public UserResponse getUser(Long id) {
+    public UserResponse getCurrentUser(Long userId) {
 
-        User user = findUserById(id);
+        User user = findUserById(userId);
 
         return toResponse(user);
     }
 
-    // Get all users
-    @Transactional(readOnly = true)
-    public List<UserResponse> getAllUsers() {
-
-        return userRepository.findAll()
-                .stream()
-                .map(this::toResponse)
-                .toList();
-    }
-
-    // Update user profile
+    // Update current user profile
     @Transactional
-    public UserResponse updateUser(
-            Long id,
-            UpdateUserRequest request
-    ) {
+    public UserResponse updateCurrentUser(
+            Long userId,
+            UpdateUserRequest request) {
 
-        User user = findUserById(id);
+        User user = findUserById(userId);
 
         String email = normalizeEmail(request.email());
 
-        boolean emailUsedByAnotherUser =
-                userRepository.findByEmailIgnoreCase(email)
-                        .filter(existing -> !existing.getId().equals(id))
-                        .isPresent();
+        boolean emailUsedByAnotherUser = userRepository.findByEmailIgnoreCase(email)
+                .filter(existing -> !existing.getId().equals(userId))
+                .isPresent();
 
         if (emailUsedByAnotherUser) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
-                    "Email already exists"
-            );
+                    "Email already exists");
         }
 
         user.updateProfile(
                 email,
-                request.username().trim()
-        );
+                request.username().trim());
 
         User updatedUser = userRepository.save(user);
 
         return toResponse(updatedUser);
     }
 
-    // Delete user
+    // Delete current user
     @Transactional
-    public void deleteUser(Long id) {
+    public void deleteCurrentUser(Long userId) {
 
-        User user = findUserById(id);
+        User user = findUserById(userId);
 
         userRepository.delete(user);
     }
@@ -123,8 +102,7 @@ public class UserService {
         return userRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
-                        "User not found"
-                ));
+                        "User not found"));
     }
 
     private String normalizeEmail(String email) {
@@ -138,7 +116,6 @@ public class UserService {
                 user.getEmail(),
                 user.getUsername(),
                 user.getCreatedAt(),
-                user.getUpdatedAt()
-        );
+                user.getUpdatedAt());
     }
 }

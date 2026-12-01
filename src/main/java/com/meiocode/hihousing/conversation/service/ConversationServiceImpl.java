@@ -5,6 +5,8 @@ import com.meiocode.hihousing.conversation.dto.CreateConversationRequest;
 import com.meiocode.hihousing.conversation.dto.UpdateConversationRequest;
 import com.meiocode.hihousing.conversation.entity.Conversation;
 import com.meiocode.hihousing.conversation.repository.ConversationRepository;
+import com.meiocode.hihousing.user.entity.User;
+import com.meiocode.hihousing.user.repository.UserRepository;
 
 import jakarta.transaction.Transactional;
 
@@ -19,18 +21,29 @@ import java.util.List;
 public class ConversationServiceImpl implements ConversationService {
 
     private final ConversationRepository conversationRepository;
+    private final UserRepository userRepository;
 
     public ConversationServiceImpl(
-            ConversationRepository conversationRepository
+            ConversationRepository conversationRepository,
+            UserRepository userRepository
     ) {
         this.conversationRepository = conversationRepository;
+        this.userRepository = userRepository;
     }
 
     @Override
-    public ConversationResponse create(CreateConversationRequest request) {
+    public ConversationResponse create(
+            Long userId,
+            CreateConversationRequest request
+    ) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "User not found: " + userId
+                ));
 
         Conversation conversation =
-                new Conversation(request.title().trim());
+                new Conversation(request.title().trim(), user);
 
         Conversation saved = conversationRepository.save(conversation);
 
@@ -39,10 +52,10 @@ public class ConversationServiceImpl implements ConversationService {
 
     @Override
     @Transactional(Transactional.TxType.SUPPORTS)
-    public List<ConversationResponse> findAll() {
+    public List<ConversationResponse> findAll(Long userId) {
 
         return conversationRepository
-                .findAllByOrderByUpdatedAtDescIdDesc()
+                .findAllByUserIdOrderByUpdatedAtDescIdDesc(userId)
                 .stream()
                 .map(this::toResponse)
                 .toList();
@@ -50,9 +63,9 @@ public class ConversationServiceImpl implements ConversationService {
 
     @Override
     @Transactional(Transactional.TxType.SUPPORTS)
-    public ConversationResponse findById(Long id) {
+    public ConversationResponse findById(Long id, Long userId) {
 
-        Conversation conversation = getConversation(id);
+        Conversation conversation = getConversation(id, userId);
 
         return toResponse(conversation);
     }
@@ -60,10 +73,10 @@ public class ConversationServiceImpl implements ConversationService {
     @Override
     public ConversationResponse update(
             Long id,
+            Long userId,
             UpdateConversationRequest request
     ) {
-
-        Conversation conversation = getConversation(id);
+        Conversation conversation = getConversation(id, userId);
 
         conversation.updateTitle(request.title().trim());
 
@@ -71,16 +84,16 @@ public class ConversationServiceImpl implements ConversationService {
     }
 
     @Override
-    public void delete(Long id) {
+    public void delete(Long id, Long userId) {
 
-        Conversation conversation = getConversation(id);
+        Conversation conversation = getConversation(id, userId);
 
         conversationRepository.delete(conversation);
     }
 
-    private Conversation getConversation(Long id) {
+    private Conversation getConversation(Long id, Long userId) {
 
-        return conversationRepository.findById(id)
+        return conversationRepository.findByIdAndUserId(id, userId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
                         "Conversation not found: " + id

@@ -1,6 +1,7 @@
 
 package com.meiocode.hihousing.conversation.entity;
 
+import com.meiocode.hihousing.user.entity.User;
 import java.time.Instant;
 
 import jakarta.persistence.*;
@@ -12,6 +13,10 @@ public class Conversation {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "user_id", nullable = false)
+    private User user;
 
     @Column(nullable = false, length = 255)
     private String title;
@@ -25,8 +30,9 @@ public class Conversation {
     protected Conversation() {
     }
 
-    public Conversation(String title) {
+    public Conversation(String title, User user) {
         this.title = title;
+        this.user = user;
     }
 
     @PrePersist
@@ -47,6 +53,10 @@ public class Conversation {
 
     public Long getId() {
         return id;
+    }
+
+    public User getUser() {
+        return user;
     }
 
     public String getTitle() {

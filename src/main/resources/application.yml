@@ -38,6 +38,10 @@ app:
         memory:
             key-prefix: "hi:chat-memory:"
             ttl-seconds: 86400
+    security:
+        jwt:
+            secret: ${JWT_SECRET}
+            expiration-ms: 900000
 
 langchain4j:
     community:
