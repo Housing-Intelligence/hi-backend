@@ -1,4 +1,3 @@
-
 package com.meiocode.hihousing.conversation.repository;
 
 import java.util.List;

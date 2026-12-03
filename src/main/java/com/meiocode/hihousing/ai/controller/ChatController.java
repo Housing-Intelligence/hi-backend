@@ -1,4 +1,3 @@
-
 package com.meiocode.hihousing.ai.controller;
 
 import com.meiocode.hihousing.ai.dto.ChatRequest;

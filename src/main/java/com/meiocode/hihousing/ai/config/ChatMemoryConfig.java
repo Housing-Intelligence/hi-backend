@@ -1,4 +1,3 @@
-
 package com.meiocode.hihousing.ai.config;
 
 import com.meiocode.hihousing.ai.memory.RedisChatMemoryStore;

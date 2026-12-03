@@ -1,4 +1,3 @@
-
 package com.meiocode.hihousing.message.controller;
 
 import com.meiocode.hihousing.common.api.ApiResponse;

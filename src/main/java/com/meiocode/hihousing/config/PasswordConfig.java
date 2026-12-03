@@ -1,4 +1,3 @@
-
 package com.meiocode.hihousing.config;
 
 import org.springframework.context.annotation.Bean;

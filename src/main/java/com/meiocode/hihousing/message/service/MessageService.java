@@ -1,4 +1,3 @@
-
 package com.meiocode.hihousing.message.service;
 
 import com.meiocode.hihousing.message.dto.CreateMessageRequest;

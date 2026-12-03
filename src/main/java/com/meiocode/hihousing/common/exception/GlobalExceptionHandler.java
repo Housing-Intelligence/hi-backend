@@ -1,4 +1,3 @@
-
 package com.meiocode.hihousing.common.exception;
 
 import com.meiocode.hihousing.common.api.ApiResponse;

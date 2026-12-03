@@ -1,4 +1,3 @@
-
 package com.meiocode.hihousing.config;
 
 import com.meiocode.hihousing.security.jwt.JwtAuthenticationFilter;

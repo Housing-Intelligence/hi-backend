@@ -1,4 +1,3 @@
-
 package com.meiocode.hihousing.user.dto;
 
 import jakarta.validation.constraints.Email;

@@ -1,4 +1,3 @@
-
 package com.meiocode.hihousing.security.jwt;
 
 import java.util.Date;

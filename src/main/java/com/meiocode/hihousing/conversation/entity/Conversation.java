@@ -1,4 +1,3 @@
-
 package com.meiocode.hihousing.conversation.entity;
 
 import com.meiocode.hihousing.user.entity.User;

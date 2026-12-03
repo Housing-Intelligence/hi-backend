@@ -1,4 +1,3 @@
-
 package com.meiocode.hihousing.ai.memory;
 
 import dev.langchain4j.data.message.ChatMessage;
