@@ -1,7 +1,7 @@
 # HI Housing – RAG Test Knowledge
 
 ## 1. Housing Evaluation
-HI Housing helps users evaluate residential areas in the Netherlands based on housing prices, commute time, nearby facilities, air quality, and neighborhood safety.
+HI Housing helps users evaluate residential areas in the Beijing based on housing prices, commute time, nearby facilities, air quality, and neighborhood safety.
 
 ## 2. Location Factors
 - Commute: Shorter travel time to work is preferred.

@@ -1,7 +1,10 @@
 package com.meiocode.hihousing.ai.service;
 
+import com.meiocode.hihousing.ai.dto.AiContext;
 import com.meiocode.hihousing.ai.dto.ChatRequest;
 import com.meiocode.hihousing.ai.dto.ChatResponse;
+import com.meiocode.hihousing.ai.memory.ContextBuilder;
+import com.meiocode.hihousing.ai.memory.MemoryManager;
 import com.meiocode.hihousing.conversation.repository.ConversationRepository;
 import com.meiocode.hihousing.message.dto.CreateMessageRequest;
 import com.meiocode.hihousing.message.dto.MessageResponse;
@@ -33,6 +36,8 @@ public class ChatServiceImpl implements ChatService {
     private final ChatMemoryProvider chatMemoryProvider;
     private final ChatMemoryStore chatMemoryStore;
     private final AiChat aiChat;
+    private final MemoryManager memoryManager;
+    private final ContextBuilder contextBuilder;
 
     public ChatServiceImpl(
             ConversationRepository conversationRepository,
@@ -40,7 +45,9 @@ public class ChatServiceImpl implements ChatService {
             MessageService messageService,
             ChatMemoryProvider chatMemoryProvider,
             ChatMemoryStore chatMemoryStore,
-            AiChat aiChat) {
+            AiChat aiChat,
+            MemoryManager memoryManager,
+            ContextBuilder contextBuilder) {
 
         this.conversationRepository = conversationRepository;
         this.messageRepository = messageRepository;
@@ -48,6 +55,8 @@ public class ChatServiceImpl implements ChatService {
         this.chatMemoryProvider = chatMemoryProvider;
         this.chatMemoryStore = chatMemoryStore;
         this.aiChat = aiChat;
+        this.memoryManager = memoryManager;
+        this.contextBuilder = contextBuilder;
     }
 
     @Override
@@ -56,7 +65,7 @@ public class ChatServiceImpl implements ChatService {
             Long userId,
             ChatRequest request) {
 
-        // 1. Verify conversation ownership BEFORE accessing memory or AI
+        // 1. Verify conversation ownership
         if (!conversationRepository
                 .existsByIdAndUserId(conversationId, userId)) {
             throw new ResponseStatusException(
@@ -75,24 +84,36 @@ public class ChatServiceImpl implements ChatService {
             restoreMemoryFromDatabase(conversationId, memory);
         }
 
-        // 4. Save USER message to PostgreSQL
+        // 4. Load business context
+        AiContext aiContext = memoryManager.loadContext(
+                userId,
+                conversationId
+        );
+
+        String context = contextBuilder.build(aiContext);
+
+        // 5. Save USER message to PostgreSQL
         MessageResponse userMessage = messageService.create(
                 conversationId,
                 userId,
                 new CreateMessageRequest(request.content())
         );
 
-        // 5. Call AI outside the database transaction
+        // 6. Call AI with dynamic context
         String answer;
 
         try {
-            answer = aiChat.chat(memoryId, request.content().trim());
+            answer = aiChat.chat(
+                    memoryId,
+                    context,
+                    request.content().trim()
+            );
         } catch (RuntimeException exception) {
             invalidateMemory(memoryId, exception);
             throw exception;
         }
 
-        // 6. Save ASSISTANT message to PostgreSQL
+        // 7. Save ASSISTANT message to PostgreSQL
         MessageResponse assistantMessage;
 
         try {
@@ -106,7 +127,7 @@ public class ChatServiceImpl implements ChatService {
             throw exception;
         }
 
-        // 7. Return response
+        // 8. Return response
         return new ChatResponse(
                 conversationId,
                 userMessage,
