@@ -9,24 +9,24 @@ import java.util.Map;
  * Structured analysis of a user's request.
  */
 public record RequestAnalysis(
-
         // High-level request category.
         RequestMode requestMode,
 
-        // Specific business intent, e.g. LOCATION_RECOMMENDATION.
+        // Specific business intent.
         String intent,
 
-        // Extracted structured parameters, e.g. location and budget.
+        // Parameters extracted from the current request.
         Map<String, Object> parameters,
 
-        // User requirements, e.g. QUIETNESS and GREEN_SPACE.
+        // User requirements.
         List<String> requirements,
 
         // Information needed for further clarification.
         List<String> missingInformation,
 
-        // Whether clarification is required before proceeding.
-        boolean requiresClarification
+        // Whether clarification is required.
+        boolean requiresClarification,
 
-) {
-}
+        // Explicit changes to the current housing search state.
+        Map<String, Object> stateUpdates
+) {}

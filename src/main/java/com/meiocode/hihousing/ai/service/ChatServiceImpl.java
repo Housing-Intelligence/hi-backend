@@ -13,6 +13,7 @@ import com.meiocode.hihousing.message.dto.MessageResponse;
 import com.meiocode.hihousing.message.entity.Message;
 import com.meiocode.hihousing.message.repository.MessageRepository;
 import com.meiocode.hihousing.message.service.MessageService;
+import java.util.Optional;
 
 import dev.langchain4j.data.message.AiMessage;
 import dev.langchain4j.data.message.ChatMessage;
@@ -34,8 +35,7 @@ import java.util.List;
 @Service
 public class ChatServiceImpl implements ChatService {
 
-    private static final Logger log =
-            LoggerFactory.getLogger(ChatServiceImpl.class);
+    private static final Logger log = LoggerFactory.getLogger(ChatServiceImpl.class);
 
     private final ConversationRepository conversationRepository;
     private final MessageRepository messageRepository;
@@ -46,6 +46,7 @@ public class ChatServiceImpl implements ChatService {
     private final MemoryManager memoryManager;
     private final ContextBuilder contextBuilder;
     private final RequestAnalyzerService requestAnalyzerService;
+    private final StateUpdateCoordinator stateUpdateCoordinator;
 
     public ChatServiceImpl(
             ConversationRepository conversationRepository,
@@ -56,7 +57,8 @@ public class ChatServiceImpl implements ChatService {
             AiChat aiChat,
             MemoryManager memoryManager,
             ContextBuilder contextBuilder,
-            RequestAnalyzerService requestAnalyzerService) {
+            RequestAnalyzerService requestAnalyzerService,
+            StateUpdateCoordinator stateUpdateCoordinator) {
 
         this.conversationRepository = conversationRepository;
         this.messageRepository = messageRepository;
@@ -67,6 +69,7 @@ public class ChatServiceImpl implements ChatService {
         this.memoryManager = memoryManager;
         this.contextBuilder = contextBuilder;
         this.requestAnalyzerService = requestAnalyzerService;
+        this.stateUpdateCoordinator = stateUpdateCoordinator;
     }
 
     @Override
@@ -80,8 +83,7 @@ public class ChatServiceImpl implements ChatService {
                 .existsByIdAndUserId(conversationId, userId)) {
             throw new ResponseStatusException(
                     HttpStatus.NOT_FOUND,
-                    "Conversation not found: " + conversationId
-            );
+                    "Conversation not found: " + conversationId);
         }
 
         String memoryId = conversationId.toString();
@@ -97,8 +99,7 @@ public class ChatServiceImpl implements ChatService {
         // 4. Load business context
         AiContext aiContext = memoryManager.loadContext(
                 userId,
-                conversationId
-        );
+                conversationId);
 
         String context = contextBuilder.build(aiContext);
 
@@ -106,26 +107,44 @@ public class ChatServiceImpl implements ChatService {
         MessageResponse userMessage = messageService.create(
                 conversationId,
                 userId,
-                new CreateMessageRequest(request.content())
-        );
+                new CreateMessageRequest(request.content()));
 
-        // 6. Analyze user request
-        RequestAnalysis analysis = requestAnalyzerService.analyze(
-                context,
-                request.content().trim()
-        );
+        // 6. Analyze user request and update conversation state.
+        RequestAnalysis analysis;
 
-        log.info("Request analysis: {}", analysis);
+        try {
+            analysis = requestAnalyzerService.analyze(
+                    context,
+                    request.content().trim());
 
-        // 7. Generate conversational response
+            log.info("Request analysis: {}", analysis);
+
+            Optional<?> stateUpdate = stateUpdateCoordinator.updateIfNeeded(
+                    conversationId,
+                    analysis);
+
+            // Refresh context when conversation state changes.
+            if (stateUpdate.isPresent()) {
+                AiContext updatedContext = memoryManager.loadContext(
+                        userId,
+                        conversationId);
+
+                context = contextBuilder.build(updatedContext);
+            }
+
+        } catch (RuntimeException exception) {
+            invalidateMemory(memoryId, exception);
+            throw exception;
+        }
+
+        // 7. Generate conversational response.
         String answer;
 
         try {
             answer = aiChat.chat(
                     memoryId,
                     context,
-                    request.content().trim()
-            );
+                    request.content().trim());
         } catch (RuntimeException exception) {
             invalidateMemory(memoryId, exception);
             throw exception;
@@ -138,8 +157,7 @@ public class ChatServiceImpl implements ChatService {
             assistantMessage = messageService.saveAssistantMessage(
                     conversationId,
                     userId,
-                    answer
-            );
+                    answer);
         } catch (RuntimeException exception) {
             invalidateMemory(memoryId, exception);
             throw exception;
@@ -149,8 +167,7 @@ public class ChatServiceImpl implements ChatService {
         return new ChatResponse(
                 conversationId,
                 userMessage,
-                assistantMessage
-        );
+                assistantMessage);
     }
 
     private void restoreMemoryFromDatabase(
@@ -160,9 +177,7 @@ public class ChatServiceImpl implements ChatService {
         List<Message> history = new ArrayList<>(
                 messageRepository
                         .findTop9ByConversationIdOrderByCreatedAtDescIdDesc(
-                                conversationId
-                        )
-        );
+                                conversationId));
 
         Collections.reverse(history);
 
