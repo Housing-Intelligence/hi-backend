@@ -10,6 +10,7 @@ import dev.langchain4j.service.AiServices;
 import dev.langchain4j.store.embedding.EmbeddingStore;
 import dev.langchain4j.store.embedding.EmbeddingStoreIngestor;
 import lombok.RequiredArgsConstructor;
+import com.meiocode.hihousing.ai.analyzer.RequestAnalyzer;
 
 import java.util.List;
 
@@ -20,7 +21,7 @@ import com.meiocode.hihousing.ai.service.AiChat;
 import com.meiocode.hihousing.ai.tool.TimeTool;
 
 @Configuration
-@RequiredArgsConstructor 
+@RequiredArgsConstructor
 public class AiChatConfiguration {
 
     private final ChatModel chatModel;
@@ -36,6 +37,13 @@ public class AiChatConfiguration {
                 .chatMemoryProvider(chatMemoryProvider)
                 .contentRetriever(EmbeddingStoreContentRetriever.from(embeddingStore))
                 .tools(new TimeTool())
+                .build();
+    }
+
+    @Bean
+    public RequestAnalyzer requestAnalyzer() {
+        return AiServices.builder(RequestAnalyzer.class)
+                .chatModel(chatModel)
                 .build();
     }
 }

@@ -1,8 +1,10 @@
 package com.meiocode.hihousing.ai.service;
 
+import com.meiocode.hihousing.ai.analyzer.RequestAnalyzerService;
 import com.meiocode.hihousing.ai.dto.AiContext;
 import com.meiocode.hihousing.ai.dto.ChatRequest;
 import com.meiocode.hihousing.ai.dto.ChatResponse;
+import com.meiocode.hihousing.ai.dto.RequestAnalysis;
 import com.meiocode.hihousing.ai.memory.ContextBuilder;
 import com.meiocode.hihousing.ai.memory.MemoryManager;
 import com.meiocode.hihousing.conversation.repository.ConversationRepository;
@@ -19,6 +21,8 @@ import dev.langchain4j.memory.ChatMemory;
 import dev.langchain4j.memory.chat.ChatMemoryProvider;
 import dev.langchain4j.store.memory.chat.ChatMemoryStore;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -30,6 +34,9 @@ import java.util.List;
 @Service
 public class ChatServiceImpl implements ChatService {
 
+    private static final Logger log =
+            LoggerFactory.getLogger(ChatServiceImpl.class);
+
     private final ConversationRepository conversationRepository;
     private final MessageRepository messageRepository;
     private final MessageService messageService;
@@ -38,6 +45,7 @@ public class ChatServiceImpl implements ChatService {
     private final AiChat aiChat;
     private final MemoryManager memoryManager;
     private final ContextBuilder contextBuilder;
+    private final RequestAnalyzerService requestAnalyzerService;
 
     public ChatServiceImpl(
             ConversationRepository conversationRepository,
@@ -47,7 +55,8 @@ public class ChatServiceImpl implements ChatService {
             ChatMemoryStore chatMemoryStore,
             AiChat aiChat,
             MemoryManager memoryManager,
-            ContextBuilder contextBuilder) {
+            ContextBuilder contextBuilder,
+            RequestAnalyzerService requestAnalyzerService) {
 
         this.conversationRepository = conversationRepository;
         this.messageRepository = messageRepository;
@@ -57,6 +66,7 @@ public class ChatServiceImpl implements ChatService {
         this.aiChat = aiChat;
         this.memoryManager = memoryManager;
         this.contextBuilder = contextBuilder;
+        this.requestAnalyzerService = requestAnalyzerService;
     }
 
     @Override
@@ -99,7 +109,15 @@ public class ChatServiceImpl implements ChatService {
                 new CreateMessageRequest(request.content())
         );
 
-        // 6. Call AI with dynamic context
+        // 6. Analyze user request
+        RequestAnalysis analysis = requestAnalyzerService.analyze(
+                context,
+                request.content().trim()
+        );
+
+        log.info("Request analysis: {}", analysis);
+
+        // 7. Generate conversational response
         String answer;
 
         try {
@@ -113,7 +131,7 @@ public class ChatServiceImpl implements ChatService {
             throw exception;
         }
 
-        // 7. Save ASSISTANT message to PostgreSQL
+        // 8. Save ASSISTANT message to PostgreSQL
         MessageResponse assistantMessage;
 
         try {
@@ -127,7 +145,7 @@ public class ChatServiceImpl implements ChatService {
             throw exception;
         }
 
-        // 8. Return response
+        // 9. Return response
         return new ChatResponse(
                 conversationId,
                 userMessage,
