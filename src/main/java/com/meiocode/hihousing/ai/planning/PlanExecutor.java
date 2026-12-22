@@ -6,9 +6,9 @@ import com.meiocode.hihousing.ai.dto.DataQueryRequest;
 import com.meiocode.hihousing.ai.dto.DataQueryResponse;
 import com.meiocode.hihousing.ai.dto.SemanticSearchRequest;
 import com.meiocode.hihousing.ai.dto.SemanticSearchResponse;
-import com.meiocode.hihousing.ai.enums.RequestMode;
 import com.meiocode.hihousing.ai.planning.dto.ExecutionPlan;
 import com.meiocode.hihousing.ai.planning.dto.RequirementTask;
+import com.meiocode.hihousing.ai.planning.dto.ServiceGroup;
 import com.meiocode.hihousing.ai.planning.dto.TaskResult;
 import org.springframework.stereotype.Component;
 
@@ -23,7 +23,8 @@ public class PlanExecutor {
 
     public PlanExecutor(
             DataQueryClient dataQueryClient,
-            SemanticSearchClient semanticSearchClient) {
+            SemanticSearchClient semanticSearchClient
+    ) {
         this.dataQueryClient = dataQueryClient;
         this.semanticSearchClient = semanticSearchClient;
     }
@@ -32,12 +33,29 @@ public class PlanExecutor {
 
         List<TaskResult> results = new ArrayList<>();
 
-        for (RequirementTask task : plan.tasks()) {
-            try {
-                results.add(executeTask(task));
-            } catch (Exception e) {
-                results.add(
-                        TaskResult.failure(task.taskId(), e.getMessage()));
+        if (plan == null || plan.groups() == null) {
+            return results;
+        }
+
+        // Execute each service group.
+        for (ServiceGroup group : plan.groups()) {
+
+            // Execute each task inside the group.
+            for (RequirementTask task : group.tasks()) {
+
+                try {
+                    TaskResult result = executeTask(task);
+                    results.add(result);
+
+                } catch (Exception e) {
+
+                    results.add(
+                            TaskResult.failure(
+                                    task.taskId(),
+                                    e.getMessage()
+                            )
+                    );
+                }
             }
         }
 
@@ -46,54 +64,89 @@ public class PlanExecutor {
 
     private TaskResult executeTask(RequirementTask task) {
 
-        if (task.requestMode() == RequestMode.DATA_QUERY) {
-            return executeDataQuery(task);
-        }
+        return switch (task.serviceType()) {
 
-        if (task.requestMode() == RequestMode.SEMANTIC_SEARCH) {
-            return executeSemanticSearch(task);
-        }
+            case DATA_QUERY -> executeDataQuery(task);
 
-        return TaskResult.failure(
-                task.taskId(),
-                "Unsupported task mode: " + task.requestMode());
+            case SEMANTIC_SEARCH -> executeSemanticSearch(task);
+
+            default -> TaskResult.failure(
+                    task.taskId(),
+                    "Unsupported service type: " + task.serviceType()
+            );
+        };
     }
 
     private TaskResult executeDataQuery(RequirementTask task) {
 
+        if (!"HOUSING_PRICE_TREND".equals(task.capability())) {
+            return TaskResult.failure(
+                    task.taskId(),
+                    "Unsupported Data Query capability: " + task.capability()
+            );
+        }
+
         DataQueryRequest request = new DataQueryRequest(
-                task.intent(),
-                task.parameters());
+                task.capability(),
+                task.parameters()
+        );
 
         DataQueryResponse response = dataQueryClient.query(request);
+
+        if (response == null) {
+            return TaskResult.failure(
+                    task.taskId(),
+                    "Data Query returned null response."
+            );
+        }
 
         if (!response.success()) {
             return TaskResult.failure(
                     task.taskId(),
-                    response.error());
+                    response.error()
+            );
         }
 
         return TaskResult.success(
                 task.taskId(),
-                response.data());
+                response.data()
+        );
     }
 
     private TaskResult executeSemanticSearch(RequirementTask task) {
 
+        if (!"COMMUNITY_SEMANTIC_SEARCH".equals(task.capability())) {
+            return TaskResult.failure(
+                    task.taskId(),
+                    "Unsupported Semantic Search capability: " + task.capability()
+            );
+        }
+
         SemanticSearchRequest request = new SemanticSearchRequest(
                 task.query(),
-                task.parameters());
+                task.parameters()
+        );
 
-        SemanticSearchResponse response = semanticSearchClient.search(request);
+        SemanticSearchResponse response =
+                semanticSearchClient.search(request);
+
+        if (response == null) {
+            return TaskResult.failure(
+                    task.taskId(),
+                    "Semantic Search returned null response."
+            );
+        }
 
         if (!response.success()) {
             return TaskResult.failure(
                     task.taskId(),
-                    response.error());
+                    response.error()
+            );
         }
 
         return TaskResult.success(
                 task.taskId(),
-                response.results());
+                response.results()
+        );
     }
 }

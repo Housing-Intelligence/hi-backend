@@ -158,15 +158,39 @@ public class ChatServiceImpl implements ChatService {
             throw exception;
         }
 
-        // 7. Route request to the corresponding handler
+        // 7. Process the request
         String answer;
 
         try {
-            answer = intentRouter.route(
-                    memoryId,
-                    context,
-                    message,
-                    analysis);
+
+            // General conversation and clarification
+            // continue using the existing IntentRouter.
+            if (analysis.requestMode() == RequestMode.CONVERSATION
+                    || analysis.requiresClarification()) {
+
+                answer = intentRouter.route(
+                        memoryId,
+                        context,
+                        message,
+                        analysis);
+
+            } else {
+
+                // 7.1 Create execution plan
+                var executionPlan = requirementPlanner.plan(analysis);
+
+                // 7.2 Validate execution plan
+                planValidator.validate(executionPlan);
+
+                // 7.3 Execute tasks
+                List<TaskResult> taskResults = planExecutor.execute(executionPlan);
+
+                // 7.4 Aggregate results
+                AggregatedResult aggregatedResult = resultAggregator.aggregate(taskResults);
+
+                // 7.5 Convert aggregated results into a response
+                answer = formatAggregatedResult(aggregatedResult);
+            }
 
         } catch (RuntimeException exception) {
             invalidateMemory(memoryId, exception);
@@ -191,6 +215,38 @@ public class ChatServiceImpl implements ChatService {
                 conversationId,
                 userMessage,
                 assistantMessage);
+    }
+
+    private String formatAggregatedResult(AggregatedResult result) {
+
+        StringBuilder answer = new StringBuilder();
+
+        if (result.success()) {
+            answer.append("All tasks completed successfully.\n");
+        } else {
+            answer.append("Some tasks could not be completed.\n");
+        }
+
+        for (TaskResult taskResult : result.results()) {
+
+            answer.append("\nTask: ")
+                    .append(taskResult.taskId());
+
+            if (taskResult.success()) {
+
+                answer.append("\nStatus: SUCCESS")
+                        .append("\nResult: ")
+                        .append(taskResult.data());
+
+            } else {
+
+                answer.append("\nStatus: FAILED")
+                        .append("\nError: ")
+                        .append(taskResult.error());
+            }
+        }
+
+        return answer.toString();
     }
 
     private void restoreMemoryFromDatabase(
