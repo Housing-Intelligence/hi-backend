@@ -7,13 +7,20 @@ import com.meiocode.hihousing.ai.dto.ChatResponse;
 import com.meiocode.hihousing.ai.dto.RequestAnalysis;
 import com.meiocode.hihousing.ai.memory.ContextBuilder;
 import com.meiocode.hihousing.ai.memory.MemoryManager;
+import com.meiocode.hihousing.ai.planning.PlanExecutor;
+import com.meiocode.hihousing.ai.planning.PlanValidator;
+import com.meiocode.hihousing.ai.planning.RequirementPlanner;
+import com.meiocode.hihousing.ai.planning.ResultAggregator;
 import com.meiocode.hihousing.conversation.repository.ConversationRepository;
 import com.meiocode.hihousing.message.dto.CreateMessageRequest;
 import com.meiocode.hihousing.message.dto.MessageResponse;
 import com.meiocode.hihousing.message.entity.Message;
 import com.meiocode.hihousing.message.repository.MessageRepository;
 import com.meiocode.hihousing.message.service.MessageService;
-import java.util.Optional;
+import com.meiocode.hihousing.ai.router.IntentRouter;
+import com.meiocode.hihousing.ai.enums.RequestMode;
+import com.meiocode.hihousing.ai.planning.dto.AggregatedResult;
+import com.meiocode.hihousing.ai.planning.dto.TaskResult;
 
 import dev.langchain4j.data.message.AiMessage;
 import dev.langchain4j.data.message.ChatMessage;
@@ -31,6 +38,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 
 @Service
 public class ChatServiceImpl implements ChatService {
@@ -42,11 +50,15 @@ public class ChatServiceImpl implements ChatService {
     private final MessageService messageService;
     private final ChatMemoryProvider chatMemoryProvider;
     private final ChatMemoryStore chatMemoryStore;
-    private final AiChat aiChat;
     private final MemoryManager memoryManager;
     private final ContextBuilder contextBuilder;
     private final RequestAnalyzerService requestAnalyzerService;
     private final StateUpdateCoordinator stateUpdateCoordinator;
+    private final IntentRouter intentRouter;
+    private final RequirementPlanner requirementPlanner;
+    private final PlanValidator planValidator;
+    private final PlanExecutor planExecutor;
+    private final ResultAggregator resultAggregator;
 
     public ChatServiceImpl(
             ConversationRepository conversationRepository,
@@ -54,22 +66,30 @@ public class ChatServiceImpl implements ChatService {
             MessageService messageService,
             ChatMemoryProvider chatMemoryProvider,
             ChatMemoryStore chatMemoryStore,
-            AiChat aiChat,
             MemoryManager memoryManager,
             ContextBuilder contextBuilder,
             RequestAnalyzerService requestAnalyzerService,
-            StateUpdateCoordinator stateUpdateCoordinator) {
+            StateUpdateCoordinator stateUpdateCoordinator,
+            IntentRouter intentRouter,
+            RequirementPlanner requirementPlanner,
+            PlanValidator planValidator,
+            PlanExecutor planExecutor,
+            ResultAggregator resultAggregator) {
 
         this.conversationRepository = conversationRepository;
         this.messageRepository = messageRepository;
         this.messageService = messageService;
         this.chatMemoryProvider = chatMemoryProvider;
         this.chatMemoryStore = chatMemoryStore;
-        this.aiChat = aiChat;
         this.memoryManager = memoryManager;
         this.contextBuilder = contextBuilder;
         this.requestAnalyzerService = requestAnalyzerService;
         this.stateUpdateCoordinator = stateUpdateCoordinator;
+        this.intentRouter = intentRouter;
+        this.requirementPlanner = requirementPlanner;
+        this.planValidator = planValidator;
+        this.planExecutor = planExecutor;
+        this.resultAggregator = resultAggregator;
     }
 
     @Override
@@ -87,6 +107,7 @@ public class ChatServiceImpl implements ChatService {
         }
 
         String memoryId = conversationId.toString();
+        String message = request.content().trim();
 
         // 2. Get conversation memory
         ChatMemory memory = chatMemoryProvider.get(memoryId);
@@ -107,15 +128,15 @@ public class ChatServiceImpl implements ChatService {
         MessageResponse userMessage = messageService.create(
                 conversationId,
                 userId,
-                new CreateMessageRequest(request.content()));
+                new CreateMessageRequest(message));
 
-        // 6. Analyze user request and update conversation state.
+        // 6. Analyze user request and update conversation state
         RequestAnalysis analysis;
 
         try {
             analysis = requestAnalyzerService.analyze(
                     context,
-                    request.content().trim());
+                    message);
 
             log.info("Request analysis: {}", analysis);
 
@@ -123,7 +144,7 @@ public class ChatServiceImpl implements ChatService {
                     conversationId,
                     analysis);
 
-            // Refresh context when conversation state changes.
+            // Refresh context when conversation state changes
             if (stateUpdate.isPresent()) {
                 AiContext updatedContext = memoryManager.loadContext(
                         userId,
@@ -137,14 +158,16 @@ public class ChatServiceImpl implements ChatService {
             throw exception;
         }
 
-        // 7. Generate conversational response.
+        // 7. Route request to the corresponding handler
         String answer;
 
         try {
-            answer = aiChat.chat(
+            answer = intentRouter.route(
                     memoryId,
                     context,
-                    request.content().trim());
+                    message,
+                    analysis);
+
         } catch (RuntimeException exception) {
             invalidateMemory(memoryId, exception);
             throw exception;

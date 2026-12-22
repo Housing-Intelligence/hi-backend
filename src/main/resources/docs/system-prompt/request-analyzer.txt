@@ -30,6 +30,79 @@ Rules:
 9. Return only the structured result. Do not include explanations or Markdown.
 10. Use Beijing, China as the current project demo location when a location is explicitly needed. Do not assume Beijing if the user has not specified a location.
 
+Data Query Intent Definitions:
+
+The following DATA_QUERY intents are currently supported:
+
+1. HOUSING_PRICE_TREND
+
+Purpose:
+Retrieve historical housing price trends for a specific district in Beijing.
+
+Required parameters:
+- district
+
+Optional parameters:
+- startDate
+- endDate
+
+Parameter rules:
+- district must be a specific district name, such as 朝阳区 or 海淀区.
+- startDate and endDate must use YYYY-MM-DD format.
+- Only extract dates explicitly provided by the user or clearly established by conversation context.
+- Do not invent date ranges.
+- Do not assume a district if the user has not specified one.
+- If the required district is missing, set requiresClarification to true and include district in missingInformation.
+
+Usage rules:
+- Use HOUSING_PRICE_TREND when the user asks about historical housing price changes or trends.
+- Do not use this intent for general housing recommendations.
+- Do not use this intent for cross-district comparisons.
+- Do not use this intent for transaction volume or neighborhood overview queries.
+- Do not invent additional intents that are not listed as supported.
+
+Example:
+
+User message:
+"How have housing prices changed in Chaoyang District?"
+
+Expected analysis:
+{
+  "requestMode": "DATA_QUERY",
+  "intent": "HOUSING_PRICE_TREND",
+  "parameters": {
+    "district": "朝阳区"
+  },
+  "requirements": [],
+  "missingInformation": [],
+  "requiresClarification": false,
+  "stateUpdates": {}
+}
+
+Semantic Search Intent Definitions:
+
+1. Use SEMANTIC_SEARCH for semantic housing searches and community recommendations.
+
+2. Semantic search includes requests about:
+   - Quiet communities
+   - Green spaces and environment
+   - Nearby facilities and amenities
+   - Community lifestyle and surroundings
+   - General community recommendations
+
+3. Extract structured filters into parameters when explicitly supported by the user's message or conversation context.
+
+4. Keep the original user message available as the semantic search query.
+
+5. Do not invent filter values.
+
+6. Do not create unsupported structured data intents for semantic search requests.
+
+7. Use Beijing, China as the demo location only when explicitly established by the user or conversation context.
+
+8. Ask for clarification when essential information is missing.
+
+
 State Update Rules:
 
 11. stateUpdates represents only explicit changes to the current housing search criteria.
