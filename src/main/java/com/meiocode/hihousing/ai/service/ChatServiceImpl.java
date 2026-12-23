@@ -1,26 +1,21 @@
 package com.meiocode.hihousing.ai.service;
 
 import com.meiocode.hihousing.ai.analyzer.RequestAnalyzerService;
-import com.meiocode.hihousing.ai.dto.AiContext;
 import com.meiocode.hihousing.ai.dto.ChatRequest;
 import com.meiocode.hihousing.ai.dto.ChatResponse;
+import com.meiocode.hihousing.ai.dto.IntentResult;
 import com.meiocode.hihousing.ai.dto.RequestAnalysis;
+import com.meiocode.hihousing.ai.memory.ConversationHistoryBuilder;
 import com.meiocode.hihousing.ai.memory.ContextBuilder;
 import com.meiocode.hihousing.ai.memory.MemoryManager;
-import com.meiocode.hihousing.ai.planning.PlanExecutor;
-import com.meiocode.hihousing.ai.planning.PlanValidator;
-import com.meiocode.hihousing.ai.planning.RequirementPlanner;
-import com.meiocode.hihousing.ai.planning.ResultAggregator;
+import com.meiocode.hihousing.ai.router.IntentRouter;
+
 import com.meiocode.hihousing.conversation.repository.ConversationRepository;
 import com.meiocode.hihousing.message.dto.CreateMessageRequest;
 import com.meiocode.hihousing.message.dto.MessageResponse;
 import com.meiocode.hihousing.message.entity.Message;
 import com.meiocode.hihousing.message.repository.MessageRepository;
 import com.meiocode.hihousing.message.service.MessageService;
-import com.meiocode.hihousing.ai.router.IntentRouter;
-import com.meiocode.hihousing.ai.enums.RequestMode;
-import com.meiocode.hihousing.ai.planning.dto.AggregatedResult;
-import com.meiocode.hihousing.ai.planning.dto.TaskResult;
 
 import dev.langchain4j.data.message.AiMessage;
 import dev.langchain4j.data.message.ChatMessage;
@@ -38,27 +33,29 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Optional;
 
 @Service
 public class ChatServiceImpl implements ChatService {
 
-    private static final Logger log = LoggerFactory.getLogger(ChatServiceImpl.class);
+    private static final Logger log =
+            LoggerFactory.getLogger(ChatServiceImpl.class);
 
     private final ConversationRepository conversationRepository;
     private final MessageRepository messageRepository;
     private final MessageService messageService;
+
     private final ChatMemoryProvider chatMemoryProvider;
     private final ChatMemoryStore chatMemoryStore;
+
     private final MemoryManager memoryManager;
     private final ContextBuilder contextBuilder;
+    private final ConversationHistoryBuilder historyBuilder;
+
     private final RequestAnalyzerService requestAnalyzerService;
     private final StateUpdateCoordinator stateUpdateCoordinator;
+
     private final IntentRouter intentRouter;
-    private final RequirementPlanner requirementPlanner;
-    private final PlanValidator planValidator;
-    private final PlanExecutor planExecutor;
-    private final ResultAggregator resultAggregator;
+    private final AnswerGenerator answerGenerator;
 
     public ChatServiceImpl(
             ConversationRepository conversationRepository,
@@ -68,14 +65,12 @@ public class ChatServiceImpl implements ChatService {
             ChatMemoryStore chatMemoryStore,
             MemoryManager memoryManager,
             ContextBuilder contextBuilder,
+            ConversationHistoryBuilder historyBuilder,
             RequestAnalyzerService requestAnalyzerService,
             StateUpdateCoordinator stateUpdateCoordinator,
             IntentRouter intentRouter,
-            RequirementPlanner requirementPlanner,
-            PlanValidator planValidator,
-            PlanExecutor planExecutor,
-            ResultAggregator resultAggregator) {
-
+            AnswerGenerator answerGenerator
+    ) {
         this.conversationRepository = conversationRepository;
         this.messageRepository = messageRepository;
         this.messageService = messageService;
@@ -83,181 +78,185 @@ public class ChatServiceImpl implements ChatService {
         this.chatMemoryStore = chatMemoryStore;
         this.memoryManager = memoryManager;
         this.contextBuilder = contextBuilder;
+        this.historyBuilder = historyBuilder;
         this.requestAnalyzerService = requestAnalyzerService;
         this.stateUpdateCoordinator = stateUpdateCoordinator;
         this.intentRouter = intentRouter;
-        this.requirementPlanner = requirementPlanner;
-        this.planValidator = planValidator;
-        this.planExecutor = planExecutor;
-        this.resultAggregator = resultAggregator;
+        this.answerGenerator = answerGenerator;
     }
 
     @Override
     public ChatResponse chat(
             Long conversationId,
             Long userId,
-            ChatRequest request) {
+            ChatRequest request
+    ) {
 
         // 1. Verify conversation ownership
         if (!conversationRepository
                 .existsByIdAndUserId(conversationId, userId)) {
+
             throw new ResponseStatusException(
                     HttpStatus.NOT_FOUND,
-                    "Conversation not found: " + conversationId);
+                    "Conversation not found: " + conversationId
+            );
         }
 
         String memoryId = conversationId.toString();
-        String message = request.content().trim();
+        String userMessageText = request.content().trim();
 
         // 2. Get conversation memory
         ChatMemory memory = chatMemoryProvider.get(memoryId);
 
-        // 3. Restore history from PostgreSQL if Redis is empty
+        // 3. Restore recent history from PostgreSQL if Redis is empty
         if (memory.messages().isEmpty()) {
             restoreMemoryFromDatabase(conversationId, memory);
         }
 
-        // 4. Load business context
-        AiContext aiContext = memoryManager.loadContext(
-                userId,
-                conversationId);
+        // 4. Build history snapshot BEFORE adding current message
+        String history = historyBuilder.build(
+                List.copyOf(memory.messages())
+        );
 
-        String context = contextBuilder.build(aiContext);
+        // 5. Load business context
+        String context = loadContext(userId, conversationId);
 
-        // 5. Save USER message to PostgreSQL
+        // 6. Persist current USER message
         MessageResponse userMessage = messageService.create(
                 conversationId,
                 userId,
-                new CreateMessageRequest(message));
+                new CreateMessageRequest(userMessageText)
+        );
 
-        // 6. Analyze user request and update conversation state
-        RequestAnalysis analysis;
+        // 7. Add current USER message to ChatMemory
+        memory.add(UserMessage.from(userMessageText));
 
         try {
-            analysis = requestAnalyzerService.analyze(
-                    context,
-                    message);
+
+            // 8. Analyze current request using context and history
+            RequestAnalysis analysis =
+                    requestAnalyzerService.analyze(
+                            context,
+                            history,
+                            userMessageText
+                    );
 
             log.info("Request analysis: {}", analysis);
 
-            Optional<?> stateUpdate = stateUpdateCoordinator.updateIfNeeded(
+            // 9. Update conversation state if needed
+            stateUpdateCoordinator.updateIfNeeded(
                     conversationId,
-                    analysis);
+                    analysis
+            );
 
-            // Refresh context when conversation state changes
-            if (stateUpdate.isPresent()) {
-                AiContext updatedContext = memoryManager.loadContext(
-                        userId,
-                        conversationId);
+            // Refresh context after state updates
+            context = loadContext(userId, conversationId);
 
-                context = contextBuilder.build(updatedContext);
-            }
+            // 10. Handle clarification
+            if (analysis.requiresClarification()) {
 
-        } catch (RuntimeException exception) {
-            invalidateMemory(memoryId, exception);
-            throw exception;
-        }
-
-        // 7. Process the request
-        String answer;
-
-        try {
-
-            // General conversation and clarification
-            // continue using the existing IntentRouter.
-            if (analysis.requestMode() == RequestMode.CONVERSATION
-                    || analysis.requiresClarification()) {
-
-                answer = intentRouter.route(
-                        memoryId,
+                String answer = answerGenerator.generate(
                         context,
-                        message,
-                        analysis);
+                        history,
+                        userMessageText,
+                        List.of(),
+                        analysis.missingInformation()
+                );
 
-            } else {
-
-                // 7.1 Create execution plan
-                var executionPlan = requirementPlanner.plan(analysis);
-
-                // 7.2 Validate execution plan
-                planValidator.validate(executionPlan);
-
-                // 7.3 Execute tasks
-                List<TaskResult> taskResults = planExecutor.execute(executionPlan);
-
-                // 7.4 Aggregate results
-                AggregatedResult aggregatedResult = resultAggregator.aggregate(taskResults);
-
-                // 7.5 Convert aggregated results into a response
-                answer = formatAggregatedResult(aggregatedResult);
+                return saveAndReturn(
+                        conversationId,
+                        userId,
+                        userMessage,
+                        memory,
+                        answer
+                );
             }
 
-        } catch (RuntimeException exception) {
-            invalidateMemory(memoryId, exception);
-            throw exception;
-        }
+            // 11. Execute identified intents
+            List<IntentResult> results = intentRouter.route(
+                    memoryId,
+                    context,
+                    userMessageText,
+                    analysis
+            );
 
-        // 8. Save ASSISTANT message to PostgreSQL
-        MessageResponse assistantMessage;
+            // 12. Generate final answer
+            String answer = answerGenerator.generate(
+                    context,
+                    history,
+                    userMessageText,
+                    results,
+                    List.of()
+            );
 
-        try {
-            assistantMessage = messageService.saveAssistantMessage(
+            // 13. Persist final answer and update ChatMemory
+            return saveAndReturn(
                     conversationId,
                     userId,
-                    answer);
+                    userMessage,
+                    memory,
+                    answer
+            );
+
         } catch (RuntimeException exception) {
+
             invalidateMemory(memoryId, exception);
             throw exception;
         }
+    }
 
-        // 9. Return response
+    private String loadContext(
+            Long userId,
+            Long conversationId
+    ) {
+
+        var aiContext = memoryManager.loadContext(
+                userId,
+                conversationId
+        );
+
+        return contextBuilder.build(aiContext);
+    }
+
+    private ChatResponse saveAndReturn(
+            Long conversationId,
+            Long userId,
+            MessageResponse userMessage,
+            ChatMemory memory,
+            String answer
+    ) {
+
+        MessageResponse assistantMessage =
+                messageService.saveAssistantMessage(
+                        conversationId,
+                        userId,
+                        answer
+                );
+
+        // Add only the final answer to ChatMemory
+        memory.add(AiMessage.from(answer));
+
         return new ChatResponse(
                 conversationId,
                 userMessage,
-                assistantMessage);
-    }
-
-    private String formatAggregatedResult(AggregatedResult result) {
-
-        StringBuilder answer = new StringBuilder();
-
-        if (result.success()) {
-            answer.append("All tasks completed successfully.\n");
-        } else {
-            answer.append("Some tasks could not be completed.\n");
-        }
-
-        for (TaskResult taskResult : result.results()) {
-
-            answer.append("\nTask: ")
-                    .append(taskResult.taskId());
-
-            if (taskResult.success()) {
-
-                answer.append("\nStatus: SUCCESS")
-                        .append("\nResult: ")
-                        .append(taskResult.data());
-
-            } else {
-
-                answer.append("\nStatus: FAILED")
-                        .append("\nError: ")
-                        .append(taskResult.error());
-            }
-        }
-
-        return answer.toString();
+                assistantMessage
+        );
     }
 
     private void restoreMemoryFromDatabase(
             Long conversationId,
-            ChatMemory memory) {
+            ChatMemory memory
+    ) {
 
         List<Message> history = new ArrayList<>(
                 messageRepository
-                        .findTop9ByConversationIdOrderByCreatedAtDescIdDesc(
-                                conversationId));
+                        .findTop10ByConversationIdOrderByCreatedAtDescIdDesc(
+                                conversationId
+                        )
+        );
 
+        // Database query is newest-first.
+        // ChatMemory requires chronological order.
         Collections.reverse(history);
 
         for (Message message : history) {
@@ -273,7 +272,8 @@ public class ChatServiceImpl implements ChatService {
 
     private void invalidateMemory(
             String memoryId,
-            RuntimeException originalException) {
+            RuntimeException originalException
+    ) {
 
         try {
             chatMemoryStore.deleteMessages(memoryId);

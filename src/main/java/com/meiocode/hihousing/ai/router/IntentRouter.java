@@ -1,64 +1,73 @@
 package com.meiocode.hihousing.ai.router;
 
+import com.meiocode.hihousing.ai.dto.IntentInstruction;
+import com.meiocode.hihousing.ai.dto.IntentResult;
 import com.meiocode.hihousing.ai.dto.RequestAnalysis;
 import com.meiocode.hihousing.ai.enums.RequestMode;
-import com.meiocode.hihousing.ai.handler.RequestHandler;
-import org.springframework.stereotype.Service;
+
+import org.springframework.stereotype.Component;
 
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.ArrayList;
 
-@Service
+@Component
 public class IntentRouter {
 
-    private final Map<RequestMode, RequestHandler> handlers;
+    private final Map<RequestMode, RequestHandler> handlers =
+            new EnumMap<>(RequestMode.class);
 
     public IntentRouter(List<RequestHandler> requestHandlers) {
 
-        Map<RequestMode, RequestHandler> handlerMap =
-                new EnumMap<>(RequestMode.class);
-
         for (RequestHandler handler : requestHandlers) {
 
-            RequestMode mode = handler.getSupportedMode();
-
-            RequestHandler existing = handlerMap.putIfAbsent(mode, handler);
+            RequestHandler existing = handlers.put(
+                    handler.getSupportedIntent(),
+                    handler);
 
             if (existing != null) {
                 throw new IllegalStateException(
-                        "Multiple handlers registered for RequestMode: " + mode
-                );
+                        "Duplicate handler for intent: "
+                                + handler.getSupportedIntent());
             }
         }
 
-        this.handlers = Map.copyOf(handlerMap);
+        for (RequestMode mode : RequestMode.values()) {
+            if (!handlers.containsKey(mode)) {
+                throw new IllegalStateException(
+                        "Missing handler for intent: " + mode);
+            }
+        }
     }
 
-    /**
-     * Routes the analyzed request to its corresponding handler.
-     */
-    public String route(
+    public List<IntentResult> route(
             String memoryId,
             String context,
-            String message,
+            String userMessage,
             RequestAnalysis analysis) {
 
-        RequestMode requestMode = analysis.requestMode();
+        List<IntentResult> results = new ArrayList<>();
 
-        RequestHandler handler = handlers.get(requestMode);
+        for (IntentInstruction instruction : analysis.intents()) {
 
-        if (handler == null) {
-            throw new IllegalArgumentException(
-                    "No handler registered for RequestMode: " + requestMode
-            );
+            RequestHandler handler = handlers.get(
+                    instruction.intent());
+
+            if (handler == null) {
+                throw new IllegalArgumentException(
+                        "Unsupported intent: " + instruction.intent());
+            }
+
+            IntentResult result = handler.handle(
+                    memoryId,
+                    context,
+                    userMessage,
+                    instruction);
+
+            results.add(result);
         }
 
-        return handler.handle(
-                memoryId,
-                context,
-                message,
-                analysis
-        );
+        return List.copyOf(results);
     }
 }
