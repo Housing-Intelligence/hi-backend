@@ -8,10 +8,5 @@ public interface RequestHandler {
 
     RequestMode getSupportedIntent();
 
-    IntentResult handle(
-            String memoryId,
-            String context,
-            String userMessage,
-            IntentInstruction instruction
-    );
+    IntentResult handle(IntentInstruction instruction);
 }

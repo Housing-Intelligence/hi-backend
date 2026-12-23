@@ -23,17 +23,15 @@ public class DataQueryHandler implements RequestHandler {
     }
 
     @Override
-    public IntentResult handle(
-            String memoryId,
-            String context,
-            String userMessage,
-            IntentInstruction instruction) {
+    public IntentResult handle(IntentInstruction instruction) {
 
         String result = dataQueryClient.query(
-                instruction.instruction());
+                instruction.instruction()
+        );
 
         return new IntentResult(
                 RequestMode.DATA_QUERY,
-                result);
+                result
+        );
     }
 }

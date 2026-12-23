@@ -1,6 +1,7 @@
 package com.meiocode.hihousing.ai.service;
 
 import com.meiocode.hihousing.ai.dto.IntentResult;
+import com.meiocode.hihousing.ai.enums.RequestMode;
 
 import org.springframework.stereotype.Service;
 
@@ -12,9 +13,7 @@ public class AnswerGeneratorImpl implements AnswerGenerator {
 
     private final AnswerGeneratorAi answerGeneratorAi;
 
-    public AnswerGeneratorImpl(
-            AnswerGeneratorAi answerGeneratorAi
-    ) {
+    public AnswerGeneratorImpl(AnswerGeneratorAi answerGeneratorAi) {
         this.answerGeneratorAi = answerGeneratorAi;
     }
 
@@ -24,8 +23,7 @@ public class AnswerGeneratorImpl implements AnswerGenerator {
             String history,
             String userMessage,
             List<IntentResult> results,
-            List<String> missingInformation
-    ) {
+            List<String> missingInformation) {
 
         String resultContent = formatResults(results);
 
@@ -45,19 +43,33 @@ public class AnswerGeneratorImpl implements AnswerGenerator {
     private String formatResults(List<IntentResult> results) {
 
         if (results == null || results.isEmpty()) {
-            return "No intent execution results are available.";
+            return "No intent outputs are available.";
         }
 
         return results.stream()
-                .map(result -> """
-                        Intent: %s
-                        Result:
-                        %s
-                        """.formatted(
-                        result.intent(),
-                        result.content()
-                ))
-                .collect(Collectors.joining("\n---\n"));
+                .map(this::formatResult)
+                .collect(Collectors.joining("\n\n---\n\n"));
+    }
+
+    private String formatResult(IntentResult result) {
+
+        if (result.intent() == RequestMode.CONVERSATION) {
+            return """
+                    Independent Conversation Task:
+                    %s
+
+                    This is a task instruction, not an external business result.
+                    """.formatted(result.content());
+        }
+
+        return """
+                Intent: %s
+                Business Service Result:
+                %s
+                """.formatted(
+                result.intent(),
+                result.content()
+        );
     }
 
     private String nullToEmpty(String value) {

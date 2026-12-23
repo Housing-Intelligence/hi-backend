@@ -7,10 +7,10 @@ import com.meiocode.hihousing.ai.enums.RequestMode;
 
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
-import java.util.ArrayList;
 
 @Component
 public class IntentRouter {
@@ -24,46 +24,43 @@ public class IntentRouter {
 
             RequestHandler existing = handlers.put(
                     handler.getSupportedIntent(),
-                    handler);
+                    handler
+            );
 
             if (existing != null) {
                 throw new IllegalStateException(
                         "Duplicate handler for intent: "
-                                + handler.getSupportedIntent());
+                                + handler.getSupportedIntent()
+                );
             }
         }
 
         for (RequestMode mode : RequestMode.values()) {
             if (!handlers.containsKey(mode)) {
                 throw new IllegalStateException(
-                        "Missing handler for intent: " + mode);
+                        "Missing handler for intent: " + mode
+                );
             }
         }
     }
 
-    public List<IntentResult> route(
-            String memoryId,
-            String context,
-            String userMessage,
-            RequestAnalysis analysis) {
+    public List<IntentResult> route(RequestAnalysis analysis) {
 
         List<IntentResult> results = new ArrayList<>();
 
         for (IntentInstruction instruction : analysis.intents()) {
 
             RequestHandler handler = handlers.get(
-                    instruction.intent());
+                    instruction.intent()
+            );
 
             if (handler == null) {
                 throw new IllegalArgumentException(
-                        "Unsupported intent: " + instruction.intent());
+                        "Unsupported intent: " + instruction.intent()
+                );
             }
 
-            IntentResult result = handler.handle(
-                    memoryId,
-                    context,
-                    userMessage,
-                    instruction);
+            IntentResult result = handler.handle(instruction);
 
             results.add(result);
         }

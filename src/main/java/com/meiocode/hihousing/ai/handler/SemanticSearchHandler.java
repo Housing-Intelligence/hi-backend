@@ -24,17 +24,15 @@ public class SemanticSearchHandler implements RequestHandler {
     }
 
     @Override
-    public IntentResult handle(
-            String memoryId,
-            String context,
-            String userMessage,
-            IntentInstruction instruction) {
+    public IntentResult handle(IntentInstruction instruction) {
 
         String result = semanticSearchClient.search(
-                instruction.instruction());
+                instruction.instruction()
+        );
 
         return new IntentResult(
                 RequestMode.SEMANTIC_SEARCH,
-                result);
+                result
+        );
     }
 }
