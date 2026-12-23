@@ -1,36 +1,26 @@
-
 package com.meiocode.hihousing.ai.handler;
 
-import com.meiocode.hihousing.ai.dto.RequestAnalysis;
+import com.meiocode.hihousing.ai.dto.IntentInstruction;
+import com.meiocode.hihousing.ai.dto.IntentResult;
 import com.meiocode.hihousing.ai.enums.RequestMode;
-import com.meiocode.hihousing.ai.service.AiChat;
-import org.springframework.stereotype.Service;
+import com.meiocode.hihousing.ai.router.RequestHandler;
 
-@Service
+import org.springframework.stereotype.Component;
+
+@Component
 public class ConversationHandler implements RequestHandler {
 
-    private final AiChat aiChat;
-
-    public ConversationHandler(AiChat aiChat) {
-        this.aiChat = aiChat;
-    }
-
     @Override
-    public RequestMode getSupportedMode() {
+    public RequestMode getSupportedIntent() {
         return RequestMode.CONVERSATION;
     }
 
     @Override
-    public String handle(
-            String memoryId,
-            String context,
-            String message,
-            RequestAnalysis analysis) {
+    public IntentResult handle(IntentInstruction instruction) {
 
-        return aiChat.chat(
-                memoryId,
-                context,
-                message
+        return new IntentResult(
+                RequestMode.CONVERSATION,
+                instruction.instruction()
         );
     }
 }

@@ -1,34 +1,28 @@
 package com.meiocode.hihousing.ai.dto;
 
-import com.meiocode.hihousing.ai.enums.RequestMode;
-
 import java.util.List;
 import java.util.Map;
+import java.util.LinkedHashMap;
+import java.util.Collections;
 
-/**
- * Structured analysis of a user's request.
- */
 public record RequestAnalysis(
-
-        // High-level request category.
-        RequestMode requestMode,
-
-        // Overall business intent.
-        String intent,
-
-        // Parameters shared by the overall request.
-        Map<String, Object> parameters,
-
-        // Individual requirements identified by the LLM.
-        List<RequirementAnalysis> requirements,
-
-        // Information needed for further clarification.
-        List<String> missingInformation,
-
-        // Whether clarification is required.
+        List<IntentInstruction> intents,
+        Map<String, Object> stateUpdates,
         boolean requiresClarification,
+        List<String> missingInformation
+) {
+    public RequestAnalysis {
+        intents = intents == null
+                ? List.of()
+                : List.copyOf(intents);
 
-        // Explicit changes to the current housing search state.
-        Map<String, Object> stateUpdates
+        stateUpdates = stateUpdates == null
+                ? Map.of()
+                : Collections.unmodifiableMap(
+                        new LinkedHashMap<>(stateUpdates));
 
-) {}
+        missingInformation = missingInformation == null
+                ? List.of()
+                : List.copyOf(missingInformation);
+    }
+}
