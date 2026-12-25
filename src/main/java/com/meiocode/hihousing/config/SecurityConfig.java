@@ -20,88 +20,113 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
+import java.util.List;
+
+import org.springframework.context.annotation.Bean;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+
 @Configuration
 public class SecurityConfig {
 
-    private final DatabaseUserDetailsService userDetailsService;
-    private final PasswordEncoder passwordEncoder;
-    private final JwtAuthenticationFilter jwtAuthenticationFilter;
+        private final DatabaseUserDetailsService userDetailsService;
+        private final PasswordEncoder passwordEncoder;
+        private final JwtAuthenticationFilter jwtAuthenticationFilter;
 
-    public SecurityConfig(
-            DatabaseUserDetailsService userDetailsService,
-            PasswordEncoder passwordEncoder,
-            JwtAuthenticationFilter jwtAuthenticationFilter
-    ) {
-        this.userDetailsService = userDetailsService;
-        this.passwordEncoder = passwordEncoder;
-        this.jwtAuthenticationFilter = jwtAuthenticationFilter;
-    }
+        public SecurityConfig(
+                        DatabaseUserDetailsService userDetailsService,
+                        PasswordEncoder passwordEncoder,
+                        JwtAuthenticationFilter jwtAuthenticationFilter) {
+                this.userDetailsService = userDetailsService;
+                this.passwordEncoder = passwordEncoder;
+                this.jwtAuthenticationFilter = jwtAuthenticationFilter;
+        }
 
-    @Bean
-    public DaoAuthenticationProvider authenticationProvider() {
+        @Bean
+        public DaoAuthenticationProvider authenticationProvider() {
 
-        DaoAuthenticationProvider provider =
-                new DaoAuthenticationProvider(userDetailsService);
+                DaoAuthenticationProvider provider = new DaoAuthenticationProvider(userDetailsService);
 
-        provider.setPasswordEncoder(passwordEncoder);
+                provider.setPasswordEncoder(passwordEncoder);
 
-        return provider;
-    }
+                return provider;
+        }
 
-    @Bean
-    public AuthenticationManager authenticationManager(
-            AuthenticationConfiguration configuration
-    ) throws Exception {
-        return configuration.getAuthenticationManager();
-    }
+        @Bean
+        public AuthenticationManager authenticationManager(
+                        AuthenticationConfiguration configuration) throws Exception {
+                return configuration.getAuthenticationManager();
+        }
 
-    @Bean
-    public SecurityFilterChain securityFilterChain(
-            HttpSecurity http
-    ) throws Exception {
+        @Bean
+        public SecurityFilterChain securityFilterChain(
+                        HttpSecurity http) throws Exception {
 
-        http
-            .csrf(csrf -> csrf.disable())
+                http
+                                .cors(cors -> cors.configurationSource(corsConfigurationSource()))
 
-            .sessionManagement(session -> session
-                    .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
-            )
+                                .csrf(csrf -> csrf.disable())
 
-            .authenticationProvider(authenticationProvider())
+                                .sessionManagement(session -> session
+                                                .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 
-            .exceptionHandling(exception -> exception
-                    .authenticationEntryPoint((request, response, ex) ->
-                            response.sendError(
-                                    HttpStatus.UNAUTHORIZED.value(),
-                                    "Unauthorized"
-                            )
-                    )
-            )
+                                .authenticationProvider(authenticationProvider())
 
-            .authorizeHttpRequests(auth -> auth
+                                .exceptionHandling(exception -> exception
+                                                .authenticationEntryPoint((request, response, ex) -> response.sendError(
+                                                                HttpStatus.UNAUTHORIZED.value(),
+                                                                "Unauthorized")))
 
-                    // Public registration
-                    .requestMatchers(HttpMethod.POST, "/users").permitAll()
+                                .authorizeHttpRequests(auth -> auth
 
-                    // Public login
-                    .requestMatchers(HttpMethod.POST, "/auth/login").permitAll()
+                                                // Public registration
+                                                .requestMatchers(HttpMethod.POST, "/users").permitAll()
 
-                    // Public health check
-                    .requestMatchers("/actuator/health").permitAll()
+                                                // Public login
+                                                .requestMatchers(HttpMethod.POST, "/auth/login").permitAll()
 
-                    // All other endpoints require authentication
-                    .anyRequest().authenticated()
-            )
+                                                // Public health check
+                                                .requestMatchers("/actuator/health").permitAll()
 
-            .addFilterBefore(
-                    jwtAuthenticationFilter,
-                    UsernamePasswordAuthenticationFilter.class
-            )
+                                                // All other endpoints require authentication
+                                                .anyRequest().authenticated())
 
-            .httpBasic(basic -> basic.disable())
-            .formLogin(form -> form.disable())
-            .logout(logout -> logout.disable());
+                                .addFilterBefore(
+                                                jwtAuthenticationFilter,
+                                                UsernamePasswordAuthenticationFilter.class)
 
-        return http.build();
-    }
+                                .httpBasic(basic -> basic.disable())
+                                .formLogin(form -> form.disable())
+                                .logout(logout -> logout.disable());
+
+                return http.build();
+        }
+
+        @Bean
+        public CorsConfigurationSource corsConfigurationSource() {
+
+                CorsConfiguration configuration = new CorsConfiguration();
+
+                // Allow Vite frontend
+                configuration.setAllowedOrigins(
+                                List.of("http://localhost:5173"));
+
+                // Allow HTTP methods
+                configuration.setAllowedMethods(
+                                List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
+
+                // Allow request headers
+                configuration.setAllowedHeaders(
+                                List.of("Authorization", "Content-Type"));
+
+                // Allow credentials
+                configuration.setAllowCredentials(true);
+
+                UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+
+                source.registerCorsConfiguration("/**", configuration);
+
+                return source;
+        }
 }
