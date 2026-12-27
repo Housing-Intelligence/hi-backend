@@ -1,0 +1,102 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg15
+    container_name: hi-postgres
+    environment:
+      POSTGRES_DB: postgres
+      POSTGRES_USER: ${POSTGRES_ADMIN_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Set POSTGRES_ADMIN_PASSWORD in .env}
+      USER_SERVICE_DB_PASSWORD: ${USER_SERVICE_DB_PASSWORD:?Set USER_SERVICE_DB_PASSWORD in .env}
+      CONVERSATION_SERVICE_DB_PASSWORD: ${CONVERSATION_SERVICE_DB_PASSWORD:?Set CONVERSATION_SERVICE_DB_PASSWORD in .env}
+      AI_SERVICE_DB_PASSWORD: ${AI_SERVICE_DB_PASSWORD:?Set AI_SERVICE_DB_PASSWORD in .env}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    container_name: hi-redis
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  user-auth-service:
+    build:
+      context: ./user-auth-service
+      dockerfile: Dockerfile
+    container_name: hi-user-auth-service
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/hi_user_db
+      DB_USERNAME: user_service_user
+      DB_PASSWORD: ${USER_SERVICE_DB_PASSWORD:?Set USER_SERVICE_DB_PASSWORD in .env}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY in .env}
+      CONVERSATION_BASE_URL: http://conversation-service:10012/api
+    ports:
+      - "10011:10011"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      conversation-service:
+        condition: service_started
+
+  conversation-service:
+    build:
+      context: ./conversation-service
+      dockerfile: Dockerfile
+    container_name: hi-conversation-service
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/hi_conversation_db
+      DB_USERNAME: conversation_service_user
+      DB_PASSWORD: ${CONVERSATION_SERVICE_DB_PASSWORD:?Set CONVERSATION_SERVICE_DB_PASSWORD in .env}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY in .env}
+    ports:
+      - "10012:10012"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  ai-service:
+    build:
+      context: ./ai-service
+      dockerfile: Dockerfile
+    container_name: hi-ai-service
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/hi_ai_db
+      DB_USERNAME: ai_service_user
+      DB_PASSWORD: ${AI_SERVICE_DB_PASSWORD:?Set AI_SERVICE_DB_PASSWORD in .env}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY in .env}
+      USER_AUTH_BASE_URL: http://user-auth-service:10011/api
+      CONVERSATION_BASE_URL: http://conversation-service:10012/api
+      QWEN_API_KEY: ${QWEN_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      AI_PROVIDER: ${AI_PROVIDER:-qwen}
+    ports:
+      - "10013:10013"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      user-auth-service:
+        condition: service_started
+      conversation-service:
+        condition: service_started
+
+volumes:
+  postgres_data:

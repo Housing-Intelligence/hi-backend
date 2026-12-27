@@ -1,0 +1,3 @@
+package com.meiocode.hihousing.client;
+import org.springframework.beans.factory.annotation.Value; import org.springframework.stereotype.Component; import org.springframework.web.client.RestClient;
+@Component public class ConversationDataClient { private final RestClient client; private final String internalKey; public ConversationDataClient(RestClient.Builder builder,@Value("${services.conversation.base-url}") String url,@Value("${services.internal-api-key}") String key){client=builder.baseUrl(url).build();internalKey=key;} public void deleteUserConversations(Long userId,String jwt){client.delete().uri("/internal/users/{userId}/conversations",userId).header("Authorization","Bearer "+jwt).header("X-Internal-Service-Key",internalKey).retrieve().toBodilessEntity();} }

@@ -1,0 +1,33 @@
+spring:
+  application.name: ai-service
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/hi_ai_db}
+    username: ${DB_USERNAME:ai_service_user}
+    password: ${DB_PASSWORD:}
+  data.redis:
+    host: ${REDIS_HOST:localhost}
+    port: ${REDIS_PORT:6379}
+    database: 0
+server:
+  port: ${SERVER_PORT:10013}
+  servlet.context-path: /api
+app:
+  ai:
+    provider: ${AI_PROVIDER:qwen}
+    memory:
+      key-prefix: "hi:chat-memory:"
+      ttl-seconds: 86400
+  security.jwt.secret: ${JWT_SECRET}
+services:
+  internal-api-key: ${INTERNAL_API_KEY}
+  user-auth.base-url: ${USER_AUTH_BASE_URL:http://localhost:10011/api}
+  conversation.base-url: ${CONVERSATION_BASE_URL:http://localhost:10012/api}
+langchain4j:
+  community.dashscope.chat-model:
+    model-name: ${QWEN_MODEL:qwen-plus}
+    api-key: ${QWEN_API_KEY:}
+  google-ai-gemini.chat-model:
+    model-name: ${GEMINI_MODEL:gemini-2.5-flash-lite}
+    api-key: ${GEMINI_API_KEY:}
+    temperature: 0.7
+management.endpoints.web.exposure.include: health,info
