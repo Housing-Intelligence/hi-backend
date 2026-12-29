@@ -1,17 +1,6 @@
 name: Trigger centralized ECR build
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - user-auth-service/**
-      - conversation-service/**
-      - ai-service/**
-      - infra/postgres/**
-      - infra/redis/**
-      - .github/workflows/trigger-central-ecr-build.yml
-
   workflow_dispatch:
     inputs:
       environment:
