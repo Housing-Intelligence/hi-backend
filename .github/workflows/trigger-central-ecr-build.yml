@@ -15,6 +15,17 @@ on:
         description: "Docker image tags, comma-separated"
         required: false
         type: string
+    
+      app_directory:
+        description: "App directory"
+        required: true
+        type: choice
+        options:
+          - user-auth-service
+          - conversation-service
+          - ai-service
+          - infra/postgres
+          - infra/redis
 
 permissions:
   contents: read
@@ -22,20 +33,6 @@ permissions:
 jobs:
   dispatch-build:
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - app_directory: user-auth-service
-            image_name: hi-user-auth-service
-          - app_directory: conversation-service
-            image_name: hi-conversation-service
-          - app_directory: ai-service
-            image_name: hi-ai-service
-          - app_directory: infra/postgres
-            image_name: hi-postgres
-          - app_directory: infra/redis
-            image_name: hi-redis
 
     steps:
       - name: Validate dispatch configuration
@@ -56,12 +53,33 @@ jobs:
       - name: Dispatch centralized Docker build
         env:
           GH_TOKEN: ${{ secrets.CICD_TRIGGER_TOKEN }}
-          CICD_ENVIRONMENT: ${{ github.event_name == 'workflow_dispatch' && inputs.environment || vars.CICD_ENVIRONMENT }}
-          INPUT_IMAGE_TAGS: ${{ github.event_name == 'workflow_dispatch' && inputs.image_tags || '' }}
+          CICD_ENVIRONMENT: ${{ inputs.environment }}
+          INPUT_IMAGE_TAGS: ${{ inputs.image_tags || '' }}
           TARGET_REPOSITORY: Housing-Intelligence/hi-backend
-          APP_DIRECTORY: ${{ matrix.app_directory }}
-          IMAGE_NAME: ${{ matrix.image_name }}
+          APP_DIRECTORY: ${{ inputs.app_directory }}
         run: |
+          case "$APP_DIRECTORY" in
+            user-auth-service)
+              IMAGE_NAME="hi-user-auth-service"
+              ;;
+            conversation-service)
+              IMAGE_NAME="hi-conversation-service"
+              ;;
+            ai-service)
+              IMAGE_NAME="hi-ai-service"
+              ;;
+            infra/postgres)
+              IMAGE_NAME="hi-postgres"
+              ;;
+            infra/redis)
+              IMAGE_NAME="hi-redis"
+              ;;
+            *)
+              echo "Unsupported app_directory: $APP_DIRECTORY" >&2
+              exit 1
+              ;;
+          esac
+
           if [[ -z "$INPUT_IMAGE_TAGS" ]]; then
             IMAGE_TAGS="latest,sha-${GITHUB_SHA}"
           else
