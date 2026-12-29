@@ -110,7 +110,8 @@ public class SecurityConfig {
 
                 // Allow Vite frontend
                 configuration.setAllowedOrigins(
-                                List.of("http://localhost:5173"));
+                                List.of("http://localhost:5173",
+                                                "http://localhost:3000"));
 
                 // Allow HTTP methods
                 configuration.setAllowedMethods(
