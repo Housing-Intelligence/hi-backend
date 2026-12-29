@@ -1,6 +1,8 @@
 services:
   postgres:
-    image: pgvector/pgvector:pg15
+    build:
+      context: ./infra/postgres
+      dockerfile: docker/Dockerfile
     container_name: hi-postgres
     environment:
       POSTGRES_DB: postgres
@@ -13,7 +15,6 @@ services:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d postgres"]
       interval: 5s
@@ -21,7 +22,9 @@ services:
       retries: 20
 
   redis:
-    image: redis:7-alpine
+    build:
+      context: ./infra/redis
+      dockerfile: docker/Dockerfile
     container_name: hi-redis
     ports:
       - "6379:6379"
@@ -34,7 +37,7 @@ services:
   user-auth-service:
     build:
       context: ./user-auth-service
-      dockerfile: Dockerfile
+      dockerfile: docker/Dockerfile
     container_name: hi-user-auth-service
     environment:
       DB_URL: jdbc:postgresql://postgres:5432/hi_user_db
@@ -54,7 +57,7 @@ services:
   conversation-service:
     build:
       context: ./conversation-service
-      dockerfile: Dockerfile
+      dockerfile: docker/Dockerfile
     container_name: hi-conversation-service
     environment:
       DB_URL: jdbc:postgresql://postgres:5432/hi_conversation_db
@@ -71,7 +74,7 @@ services:
   ai-service:
     build:
       context: ./ai-service
-      dockerfile: Dockerfile
+      dockerfile: docker/Dockerfile
     container_name: hi-ai-service
     environment:
       DB_URL: jdbc:postgresql://postgres:5432/hi_ai_db
